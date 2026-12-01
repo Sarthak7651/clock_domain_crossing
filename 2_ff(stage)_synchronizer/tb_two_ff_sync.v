@@ -1,61 +1,56 @@
 module tb_two_ff_sync;
 
-reg din,clk_a,clk_b,rst;
+  reg  din;
+  reg  clk_a;
+  reg  clk_b;
+  reg  rstn;
+  wire out;
 
-wire out;
+  two_ff_sync dut (.din  (din),.clk_a(clk_a),.clk_b(clk_b),.rstn (rstn),.out  (out));
 
-  two_ff_sync dut (.din(din),.clk_a(clk_a),.clk_b(clk_b),.rst(rst),.out(out));
+  // Clock generation (period 10 for clk_a, period 12 for clk_b)
+  initial clk_a = 1'b0;
+  always #5 clk_a = ~clk_a;
 
-always
-begin
-    clk_a=1'b0;
-    forever
-        #5 clk_a = ~clk_a;
-end
+  initial clk_b = 1'b0;
+  always #6 clk_b = ~clk_b;
 
-always
-begin
-    clk_b=1'b0;
-    forever
-        #6 clk_b = ~clk_b;
-end
+  task initialize;
+    begin
+      din  = 1'b0;
+      rstn = 1'b1;
+    end
+  endtask
 
-task initialize;
-begin
-  @(negedge clk_a)
-    d=1'b0;
-end
-endtask
+  task apply_reset;
+    begin
+      @(negedge clk_a);
+      rstn = 1'b0;
+      @(negedge clk_a);
+      @(negedge clk_a);
+      rstn = 1'b1;
+    end
+  endtask
 
-task reset;
-begin
-  @(negedge clk_a)
-    rst=1'b1;
-  @(negedge clk_a)
-    rst=1'b0;
-end
-endtask
+  task stimulus(input reg val);
+    begin
+      @(negedge clk_a);
+      din = val;
+      repeat (3) @(posedge clk_a);
+    end
+  endtask
 
-task stimulus(input i);
-begin
-  @(negedge clk_a)
-    d=i;
-  @(negedge clk_a);
-  @(negedge clk_a);
-end
-endtask
-
-initial
-begin
-    $monitor("d=%b,clkA=%b,clkB=%b,rst=%b,out=%b",d,clkA,clkB,rst,out);
+  initial begin
+    $monitor("t=%0t | rstn=%b din=%b clk_a=%b clk_b=%b out=%b",
+             $time, rstn, din, clk_a, clk_b, out);
     initialize;
-    reset;
+    apply_reset;
     stimulus(1'b1);
     stimulus(1'b0);
     stimulus(1'b1);
     stimulus(1'b0);
     #100;
     $finish;
-end
+  end
 
 endmodule
