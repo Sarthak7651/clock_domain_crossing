@@ -9,14 +9,14 @@ module tb_pulse_sync;
 
   always 
     begin
-      clk_a=1'b0;
+      clk_a = 1'b0;
       forever 
         #7 clk_a = ~clk_a;
     end
 
   always 
     begin
-      clk_b=1'b0;
+      clk_b = 1'b0;
       forever 
         #2 clk_b = ~clk_b;
     end
@@ -24,7 +24,8 @@ module tb_pulse_sync;
   task initialize;
     begin
       @(negedge clk_a)
-      in = 1'b0;
+      in   = 1'b0;
+      rstn = 1'b1;
     end
   endtask
 
@@ -48,11 +49,12 @@ module tb_pulse_sync;
 
   initial
     begin
-      $monitor("in=%b,clk_a=%b,clk_b=%b,rst=%b,out=%b",in,clk_a,clk_b,rst,out);
+      $monitor("t=%0t in=%b clk_a=%b clk_b=%b rstn=%b out=%b",
+               $time, in, clk_a, clk_b, rstn, out);
       initialize;
       reset;
       stimulus;
-      #40; 
+      #40;
       stimulus;
       #40;
       stimulus;
