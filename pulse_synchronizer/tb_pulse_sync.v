@@ -31,9 +31,9 @@ module tb_pulse_sync;
   task reset;
     begin
       @(negedge clk_a)
-      rst = 1'b0;
+      rstn = 1'b0;
       @(negedge clk_a)
-      rst = 1'b1;
+      rstn = 1'b1;
     end
   endtask
 
