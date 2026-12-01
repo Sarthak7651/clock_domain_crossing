@@ -34,6 +34,3 @@ module two_ff_sync
         end
     end
 endmodule
-      
-        
-    
