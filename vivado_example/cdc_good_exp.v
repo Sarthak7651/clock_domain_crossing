@@ -28,7 +28,7 @@ module cdc_example
     end*/
 
   //two stage synchronizer in clkB domain
-  (*ASYNC_REG = "TRUE"*) reg sync_ff1,sync_ff2; //async reg atribute
+  (*ASYNC_REG = "TRUE"*) reg sync_ff1,sync_ff2; //async reg atribute,check by removing this also
   always @(posedge clkB or posedge rst)
     begin
       if(rst)
