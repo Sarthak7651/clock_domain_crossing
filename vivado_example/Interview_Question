@@ -1,0 +1,104 @@
+1) What is a “clock domain” and what does the term CDC (Clock-Domain Crossing) specifically refer to?
+2) Why is conventional Static Timing Analysis (STA) reliable for purely synchronous paths but inadequate for CDC paths?
+3) Describe, in your own words, what metastability is inside a flip-flop.
+4) List the three possible outcomes when a flip-flop samples data exactly at the setup/hold window.
+5) Give two real-world system failures that can be triggered by an unresolved metastable event.
+6) Why can adding extra combinational delay not solve a metastability problem?
+7) Explain the role of a two-flip-flop synchronizer and why two stages are usually sufficient for a single bit.
+8) Differentiate synchronous versus asynchronous clock domains with an example of each.
+9) What information does a clock-interaction report provide that STA does not?
+10) Why do timing tools mark some cross-domain paths as “false” or “safe” violations?
+11) Outline the workflow for using report_clock_interaction to identify potentially unsafe crossings.
+12)  What conditions cause report_cdc to label a crossing “unsafe” even if no STA violation exists?
+
+
+
+1) Why is it unsafe to feed a pure combinational-logic output directly into the first flip-flop of a CDC synchronizer?
+2) How can combinational glitches at the synchronizer input reduce the MTBF of the two-FF chain?
+3) Describe one coding style that unintentionally turns a registered signal back into a combinational driver before it reaches the synchronizer.
+4) In the “revisited bad circuit,” what structural change converts the unsafe combinational feed into a safe registered feed?
+5) Sketch or describe the minimal two-FF synchronizer and explain where the ASYNC_REG attribute must be placed.
+6) When adding a synchronizer to a multi-bit bus, why is one synchronizer per bit usually insufficient, and what primitive should be used instead?
+7) What two synthesis or P&R side effects can occur if the ASYNC_REG attribute is omitted from the synchronizer flops?
+8) State two recommended practices for CDC flops regarding fan-out and interconnect delay, and explain why each improves MTBF.
+9) List the main analysis steps in a modern CDC flow from clock-interaction reporting through primitive insertion.
+10) Give one advantage and one limitation of using vendor CDC primitives (e.g., xpm_cdc_single, altera_std_synchronizer) instead of a hand-coded two-FF chain.
+
+
+
+1) In Vivado’s single-bit CDC decision tree, what design conditions trigger the recommendation to use xpm_cdc_async_rst instead of xpm_cdc_sync_rst?
+2) Explain how the TWO clock inputs of xpm_cdc_async_rst (src_clk and dest_clk) allow asynchronous assertion but synchronous de-assertion; why is only one clock port required for xpm_cdc_sync_rst?
+3) When instantiating xpm_cdc_sync_rst, which generic parameters determine the number of synchronizer stages and whether the flops power-up asserted or de-asserted—and how do those choices affect MTBF and start-up behavior?
+4) Describe a failure mode that can occur if you accidentally feed an asynchronously-asserted push-button reset into xpm_cdc_sync_rst instead of xpm_cdc_async_rst; what specific waveform behavior exposes the bug?
+5) Both primitives add the ASYNC_REG = "TRUE" attribute to internal flops. Outline two downstream synthesis or place-and-route optimizations that this attribute prevents, and explain why blocking those optimizations is critical to CDC integrity.
+
+
+Coding_Exercise
+Q1) The signal mode_sel_spi is generated in a 20 MHz SPI clock domain and must safely control logic in a 150 MHz core clock domain. The current implementation in mode_cdc_bad.sv uses only one flip-flop for synchronization, which leads to poor
+MTBF and possible metastability issues. Your task is to repair this by implementing a proper two-flip-flop synchronizer or using a vendor-provided primitive like xpm_cdc_single in mode_cdc_fixed.sv. To meet industry reliability standards 
+(MTBF ≥ 10⁹ hours), label both synchronizer flip-flops with (* ASYNC_REG = "TRUE" *).
+
+module mode_cdc_bad(
+input logic clk_dst, // 150 MHz destination clock
+input logic mode_sel_spi, // toggles in SPI (20 MHz) clock domain
+output logic mode_sel_core // should be safe in clk_dst domain
+);
+// BUG: only ONE flop ⇒ poor MTBF
+always_ff @(posedge clk_dst)
+mode_sel_core <= mode_sel_spi;
+endmodule
+
+
+Q2) In this task, you must fix the broken pulse_sync_bad.sv module, where a one-cycle pulse start_src from the clk_src domain is
+not reliably transferred to the clk_dst domain due to a flawed level-based synchronizer. Your goal is to ensure that each start_src 
+pulse produces exactly one and only one start_dst pulse, regardless of the clock frequency ratio. To do this, implement a correct 
+pulse mover using a toggle flip-flop, Gray counter, or a vendor primitive like xpm_cdc_pulse in pulse_sync_fixed.sv, and mark all 
+synchronizer flip-flops with (* ASYNC_REG = "TRUE" *).
+
+module pulse_sync_bad(
+input logic clk_src, clk_dst,
+input logic start_src, // 1-cycle in clk_src
+output logic start_dst // should be 1-cycle in clk_dst
+);
+// BUG: simple two-FF level sync loses narrow pulses
+logic s1, s2;
+always_ff @(posedge clk_dst) {s2, s1} <= {s1, start_src};
+assign start_dst = s2; // not a pulse, becomes a LEVEL
+endmodule
+
+
+Q3) In this task, you must fix the sync_rst_bad.sv module, where an active-low reset signal soc_rst_n_cfg, generated synchronously 
+to a 25 MHz configuration clock, is incorrectly wired into the 200 MHz fabric clock domain. Simply assigning the reset across domains 
+is unsafe, especially during de-assertion, which can cause metastability. Your job is to implement a proper “de-assertion-only” 
+synchronizer in sync_rst_fixed.sv: allow the assertion to be asynchronous, but re-clock the de-assertion through two flip-flops 
+(or a vendor primitive like xpm_cdc_sync_rst) driven by fabric_clk. Make sure to mark both synchronizer flip-flops with 
+(* ASYNC_REG = "TRUE" *) to prevent optimization.
+
+module sync_rst_bad(
+input logic cfg_clk, // 25 MHz configuration clock
+input logic fabric_clk, // 200 MHz fabric clock
+input logic soc_rst_n_cfg, // active-low, synchronous to cfg_clk
+output logic soc_rst_n_fab // should be safe in fabric_clk
+);
+// BUG 1: combinational fan-out into another domain
+// BUG 2: de-assertion asynchronous to fabric_clk ⇒ may metastabilize
+assign soc_rst_n_fab = soc_rst_n_cfg;
+endmodule
+
+
+Q4)In this task, you must fix the async_rst_bad.sv module, where an asynchronous active-low push-button reset (pbtn_rst_n) is 
+incorrectly wired directly into a 250 MHz clock domain (fast_clk). This can cause metastability and glitches during release, 
+and may also respond to switch bounce. Your goal is to safely deliver a clean reset (core_rst_n) by allowing the assertion to 
+be asynchronous (immediate), but synchronizing the de-assertion through two flip-flops (or a vendor primitive) clocked by 
+fast_clk. In async_rst_fixed.sv, you may also optionally add a debounce or low-pass filter to reduce button chatter. Be sure 
+to mark both synchronizer flip-flops with (* ASYNC_REG = "TRUE" *) to prevent retiming.
+
+module async_rst_bad(
+input logic pbtn_rst_n, // asynchronous push-button, active-low
+input logic fast_clk, // 250 MHz
+output logic core_rst_n
+);
+// BUG 1: direct wire → metastability on release
+// BUG 2: no debounce / no glitch filter
+assign core_rst_n = pbtn_rst_n;
+endmodule
