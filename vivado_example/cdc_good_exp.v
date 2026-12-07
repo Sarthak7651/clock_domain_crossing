@@ -1,4 +1,4 @@
-//the previous bad is without synchronizer in this ckt we use 2ff synchronizer for a safe CDC
+//the previous bad example is without synchronizer in this ckt we use 2ff synchronizer for a safe CDC
 
 module cdc_example
   (
