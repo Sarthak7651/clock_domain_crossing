@@ -45,3 +45,14 @@ module cdc_example
         end
     end
 endmodule
+
+//constraint
+# Define clkA: 100 MHz = 10 ns period
+create_clock -period 10.000 -name clkA [get_ports clkA]
+
+# Define clkB: 50 MHz = 20 ns period
+create_clock -period 20.000 -name clkB [get_ports clkB]
+
+# Optional: set false path to ignore normal timning analysis between clkA and clkB
+# (but do NOT use this if you want CDC tool to analyze crossings!)
+set_clock_groups -asynchronous -group clkA -group clkB
